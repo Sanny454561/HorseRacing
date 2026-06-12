@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>경마 복불복 v3 speedcheck</title>
+<style>
+  :root{
+    --bg:#07111f;
+    --panel:#111827;
+    --lane-num:48px;
+    --horse-scale:1;
+    --race-right-gap:0px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);color:#fff;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+  button,select{font:inherit}
+  .screen{position:fixed;inset:0;width:100vw;height:100vh}.hidden{display:none!important}
+
+  #startScreen{display:grid;place-items:center;padding:18px;background:radial-gradient(circle at 20% 10%,#1e3a8a 0,#07111f 42%,#020617 100%)}
+  .start-card{width:min(560px,92vw);padding:clamp(20px,5vw,42px);text-align:center;border-radius:28px;background:rgba(15,23,42,.94);border:2px solid rgba(255,255,255,.16);box-shadow:0 24px 70px rgba(0,0,0,.45)}
+  .title{font-size:clamp(38px,8vw,72px);margin:0 0 8px;font-weight:1000;letter-spacing:-.06em}.subtitle{margin:0 0 24px;color:#cbd5e1;font-weight:800}
+  .control-row{display:flex;align-items:center;justify-content:center;gap:12px;margin:16px 0}.control-row label{font-weight:900}.control-row select{padding:12px 18px;border-radius:14px;border:0;font-weight:900;background:#f8fafc;color:#0f172a}
+  .button-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px}.btn{border:0;border-radius:16px;padding:14px 18px;background:linear-gradient(180deg,#fde047,#f59e0b);color:#111827;font-weight:1000;box-shadow:0 8px 0 #92400e;cursor:pointer}.btn:active{transform:translateY(5px);box-shadow:0 3px 0 #92400e}.btn.secondary{background:linear-gradient(180deg,#dbeafe,#60a5fa);box-shadow:0 8px 0 #1d4ed8}.note{color:#94a3b8;font-size:13px;margin:18px 0 0}
+
+  #gameScreen{background:#0b1220}.hud{height:56px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;background:rgba(2,6,23,.94);border-bottom:2px solid rgba(255,255,255,.12);position:relative;z-index:30}.hud-title{font-size:22px;font-weight:1000;white-space:nowrap}.hud-info{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.info-pill{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:6px 10px;font-size:13px;font-weight:800}.info-pill strong{color:#fde047}
+  .tracks-wrap{position:absolute;left:0;right:0;top:56px;bottom:0;overflow:hidden}.tracks{position:absolute;inset:0;display:grid;grid-template-rows:repeat(10,1fr)}
+  .track{position:relative;overflow:hidden;border-bottom:1px dashed rgba(255,255,255,.25);background:repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 2px,transparent 2px 34px),linear-gradient(180deg,#38663b,#294e30)}
+  .track:nth-child(even){background:repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 2px,transparent 2px 34px),linear-gradient(180deg,#315b37,#25452d)}
+  .track.empty{opacity:.72;filter:saturate(.55);background:repeating-linear-gradient(45deg,rgba(0,0,0,.18) 0 12px,rgba(255,255,255,.05) 12px 24px),linear-gradient(180deg,#334155,#1e293b)}
+  .lane-number{position:absolute;left:0;top:0;bottom:0;width:var(--lane-num);display:grid;place-items:center;background:rgba(2,6,23,.42);border-right:1px solid rgba(255,255,255,.15);font-weight:1000;font-size:clamp(14px,2.7vh,22px);z-index:8}
+  .ready-mark{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-weight:1000;color:rgba(255,255,255,.68);font-size:clamp(12px,2.4vh,20px);white-space:nowrap}
+
+  /* 고정 트랙 방식: 출발선과 결승선은 각 레인 내부에 처음부터 보인다. 결승선은 race-area의 오른쪽 끝에 완전히 보이도록 고정한다. */
+  .race-area{position:absolute;left:var(--lane-num);right:var(--race-right-gap);top:0;bottom:0;overflow:visible;z-index:10}
+  .start-line,.finish-line{position:absolute;top:0;bottom:0;z-index:12;border-left:2px solid #fff;border-right:2px solid #fff;box-shadow:0 0 18px rgba(255,255,255,.32);pointer-events:none}
+  .start-line{left:0;width:16px;background:repeating-linear-gradient(180deg,#38bdf8 0 8px,#0f172a 8px 16px)}
+  .finish-line{left:auto;right:0;width:30px;background:conic-gradient(#fff 25%,#111827 0 50%,#fff 0 75%,#111827 0) 0 0/16px 16px;box-shadow:0 0 20px rgba(250,204,21,.42)}
+  .start-label,.finish-label{position:absolute;z-index:13;top:50%;transform:translateY(-50%) rotate(-90deg);background:rgba(2,6,23,.78);border-radius:999px;padding:3px 10px;font-weight:1000;font-size:11px;letter-spacing:.12em;pointer-events:none;white-space:nowrap}.start-label{left:-22px;color:#bae6fd}.finish-label{left:auto;right:-2px;color:#fef3c7}
+
+  .racer{position:absolute;left:10px;top:50%;width:84px;height:50px;z-index:15;transform:translateY(-50%) scale(var(--horse-scale));transform-origin:left center}
+  .horse-label{position:absolute;left:14px;top:-17px;background:rgba(2,6,23,.72);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:1px 7px;font-size:11px;font-weight:1000;white-space:nowrap}.horse{position:absolute;left:8px;top:17px;width:52px;height:20px;border-radius:7px 12px 8px 9px;background:var(--horse);box-shadow:inset -4px -4px 0 rgba(0,0,0,.18),0 3px 0 rgba(0,0,0,.25)}.horse:before{content:"";position:absolute;right:-15px;top:-9px;width:21px;height:20px;border-radius:8px 12px 8px 6px;background:var(--horse);box-shadow:inset -3px -3px 0 rgba(0,0,0,.18)}.horse:after{content:"";position:absolute;left:-12px;top:3px;width:16px;height:7px;border-radius:999px 0 0 999px;background:var(--tail);transform-origin:right center;animation:tail .42s infinite steps(2,end)}.eye{position:absolute;right:-7px;top:-3px;width:3px;height:3px;background:#020617;border-radius:50%;z-index:2}.ear{position:absolute;right:-9px;top:-15px;width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-bottom:10px solid var(--horse)}.muzzle{position:absolute;right:-21px;top:0;width:10px;height:8px;border-radius:0 6px 6px 0;background:#f5deb3;opacity:.75}.leg{position:absolute;top:33px;width:6px;height:17px;border-radius:0 0 4px 4px;background:var(--leg);transform-origin:top center;animation:runLeg .22s infinite steps(2,end)}.l1{left:17px}.l2{left:30px;animation-delay:-.11s}.l3{left:45px;animation-delay:-.04s}.l4{left:56px;animation-delay:-.15s}.jockey{position:absolute;left:32px;top:0;width:22px;height:24px;animation:bob .28s infinite steps(2,end)}.jockey-head{position:absolute;left:6px;top:0;width:10px;height:10px;border-radius:50%;background:#f8d3a1;box-shadow:0 0 0 2px var(--jockey)}.jockey-body{position:absolute;left:5px;top:10px;width:13px;height:13px;border-radius:4px 4px 2px 2px;background:var(--jockey)}
+  .paused .leg,.paused .horse:after,.paused .jockey{animation-play-state:paused}.fallen{animation:fallSpin .28s ease-out forwards}.fallen:after{content:"💫";position:absolute;left:24px;top:-36px;font-size:26px;animation:dizzy .7s infinite linear}.heaven{z-index:35;animation:heavenFloat 1.25s ease-in forwards}.heaven:before{content:"😇 🌈 👼";position:absolute;left:-8px;top:-42px;min-width:108px;text-align:center;font-size:22px}.heaven:after{content:"전설이 되었습니다";position:absolute;left:-12px;top:-66px;min-width:120px;padding:3px 8px;border-radius:999px;background:rgba(2,6,23,.82);color:#fef3c7;font-size:11px;font-weight:1000;text-align:center;white-space:nowrap}.winner{filter:drop-shadow(0 0 9px #fde047) drop-shadow(0 0 18px #facc15);animation:winnerPulse .65s infinite alternate ease-in-out}.winner .horse-label:before{content:"👑 "}
+  @keyframes runLeg{from{transform:rotate(28deg)}to{transform:rotate(-32deg) translateY(1px)}}@keyframes tail{from{transform:rotate(-24deg)}to{transform:rotate(14deg)}}@keyframes bob{from{transform:translateY(0) rotate(7deg)}to{transform:translateY(2px) rotate(-3deg)}}@keyframes fallSpin{to{transform:translateY(-50%) rotate(82deg) scale(var(--horse-scale))}}@keyframes dizzy{to{transform:rotate(360deg)}}@keyframes heavenFloat{from{opacity:1;transform:translateY(-50%) rotate(82deg) scale(var(--horse-scale))}to{opacity:0;transform:translateY(-190%) rotate(0deg) scale(var(--horse-scale))}}@keyframes winnerPulse{from{transform:translateY(-50%) scale(var(--horse-scale))}to{transform:translateY(-50%) scale(1.07)}}
+
+  .modal-backdrop{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:14px;background:rgba(2,6,23,.75)}.result-modal{width:min(760px,94vw);max-height:90vh;overflow:auto;padding:clamp(18px,3vw,30px);border-radius:26px;border:2px solid rgba(250,204,21,.52);background:#111827;text-align:center;box-shadow:0 28px 80px rgba(0,0,0,.55)}.result-modal h2{margin:0;font-size:clamp(28px,5vw,46px)}.winner-line{margin:10px 0 14px;padding:10px 14px;border-radius:18px;background:rgba(250,204,21,.14);color:#fde68a;font-size:clamp(16px,2.7vw,24px);font-weight:1000;display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left}.winner-line .loser-text{margin-left:auto;color:#fecaca;white-space:nowrap;font-size:.78em}.result-table{width:100%;border-collapse:collapse;border-radius:16px;overflow:hidden;background:rgba(255,255,255,.06);font-size:clamp(12px,2vw,16px)}.result-table th,.result-table td{padding:9px 8px;border-bottom:1px solid rgba(255,255,255,.12)}.result-table th{color:#fef3c7;background:rgba(2,6,23,.34)}.winner-row{background:rgba(250,204,21,.18);font-weight:1000}.result-actions{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px}
+  .confetti-layer{position:fixed;inset:0;pointer-events:none;z-index:120;overflow:hidden}.confetti{position:absolute;top:-14px;width:9px;height:15px;border-radius:2px;animation:confettiFall linear forwards}@keyframes confettiFall{to{transform:translate3d(var(--dx),105vh,0) rotate(720deg);opacity:.2}}
+  @media(max-height:520px) and (orientation:landscape){:root{--horse-scale:.72;--lane-num:42px;--race-right-gap:0px}.hud{height:42px;padding:4px 10px}.hud-title{font-size:16px}.info-pill{font-size:11px;padding:3px 8px}.tracks-wrap{top:42px}.horse-label{font-size:9px;top:-13px}.result-modal{max-height:92vh;padding:14px}.result-table th,.result-table td{padding:6px 5px}.btn{padding:10px 12px;border-radius:14px}.start-label,.finish-label{font-size:9px}}
+  @media(max-width:520px){:root{--horse-scale:.78;--race-right-gap:0px}.button-row,.result-actions{grid-template-columns:1fr}.hud{height:76px;align-items:flex-start;flex-direction:column;justify-content:center}.tracks-wrap{top:76px}.hud-info{justify-content:flex-start}.winner-line{align-items:flex-start;flex-direction:column}.winner-line .loser-text{margin-left:0}}
+</style>
+</head>
+<body>
+<section id="startScreen" class="screen">
+  <div class="start-card">
+    <h1 class="title">경마 복불복</h1>
+    <p class="subtitle">2~10명 참가, 운명의 레이스!</p>
+    <div class="control-row"><label for="playerCount">참가자 수</label><select id="playerCount"></select></div>
+    <div class="button-row"><button class="btn" onclick="startGame()">경기 시작</button><button class="btn secondary" onclick="goFullscreen()">전체화면</button></div>
+    <p class="note">스마트폰은 가로모드 전체화면을 권장합니다.</p>
+  </div>
+</section>
+<section id="gameScreen" class="screen hidden">
+  <header class="hud">
+    <div class="hud-title">🏇 경마 복불복 <span style="font-size:12px;color:#fde68a">v3 속도확인</span></div>
+    <div class="hud-info">
+      <div class="info-pill">참가자 <strong id="hudPlayers">5</strong>명</div>
+      <div class="info-pill">상태 <strong id="hudStatus">대기</strong></div>
+      <div class="info-pill">시간 <strong id="hudTime">0.00</strong>초</div>
+    </div>
+  </header>
+  <section class="tracks-wrap"><div class="tracks" id="tracks"></div></section>
+</section>
+<div id="resultBackdrop" class="modal-backdrop hidden">
+  <div class="result-modal">
+    <h2>🏆 경기 결과</h2>
+    <div class="winner-line" id="winnerText"></div>
+    <table class="result-table"><thead><tr><th>순위</th><th>말 번호</th><th>도착 시간</th><th>상태</th></tr></thead><tbody id="resultBody"></tbody></table>
+    <div class="result-actions"><button class="btn" onclick="startGame()">다시하기</button><button class="btn secondary" onclick="returnToStart()">참가자 수 다시 선택</button></div>
+  </div>
+</div>
+<div class="confetti-layer" id="confettiLayer"></div>
+<script>
+/* =========================================================
+   주요 설정값
+   - 카메라/시점/줌 없음
+   - 출발선과 결승선은 각 트랙 안에 처음부터 고정 표시
+   - 말은 race-area 내부에서 left 값이 증가하는 방식으로만 전진
+========================================================= */
+var CONFIG={
+  minPlayers:2,
+  maxPlayers:10,
+
+  // 경기 속도 조정값. 너무 느리면 이 세 값만 올리면 된다.
+  initialSpeed:36,        // 시작 즉시 적용되는 속도(px/s) - v3 확인값
+  minSpeed:18,            // 랜덤 변경 최소 속도(px/s) - v3 확인값
+  maxSpeed:58.5,         // 랜덤 변경 최대 속도(px/s) - v3 확인값
+
+  firstSpeedChangeMinMs:250,
+  firstSpeedChangeMaxMs:750,
+  minSpeedChangeMs:1000,
+  maxSpeedChangeMs:1002,       // 속도 변경 주기: 사실상 1초 고정(기존 랜덤 구조 유지)
+  fallChance:0.30,
+  heavenChanceOnFall:0.10,
+  fallDurationMs:2000,
+  heavenResultDelayMs:2200,  // 천국행 연출을 보여준 뒤 결과 팝업을 띄우는 지연시간(ms)
+  heavenLockMs:7000          // 경기 시작 후 이 시간 전에는 천국행 이벤트를 막는다(ms)
+};
+
+var COLORS=[
+  ['#a16207','#38bdf8','#422006','#78350f'],['#dc2626','#facc15','#7f1d1d','#991b1b'],['#2563eb','#fb7185','#1e3a8a','#1d4ed8'],['#16a34a','#e879f9','#14532d','#15803d'],['#9333ea','#86efac','#581c87','#7e22ce'],['#ea580c','#c4b5fd','#7c2d12','#c2410c'],['#0891b2','#fde047','#164e63','#0e7490'],['#be123c','#93c5fd','#881337','#9f1239'],['#4f46e5','#f9a8d4','#312e81','#4338ca'],['#65a30d','#fdba74','#365314','#4d7c0f']
+];
+
+var game={
+  playerCount:5,
+  racers:[],
+  heavenRacer:null,
+  fallDisabled:false,
+  running:false,
+  startedAt:0,
+  lastAt:0,
+  elapsedMs:0,
+  timer:null,
+  heavenTimeout:null,
+  raceDistance:500,
+  startX:22,
+  horseWidth:84
+};
+function byId(id){return document.getElementById(id)}
+function rand(min,max){return min+Math.random()*(max-min)}
+function randInt(min,max){return Math.floor(rand(min,max+1))}
+function clamp(v,min,max){return Math.max(min,Math.min(max,v))}
+function format(ms){return ms==null?'-':(ms/1000).toFixed(2)+'초'}
+
+function initOptions(){
+  var s=byId('playerCount');
+  s.innerHTML='';
+  for(var i=CONFIG.minPlayers;i<=CONFIG.maxPlayers;i++){
+    var o=document.createElement('option');
+    o.value=i;o.textContent=i+'명';
+    if(i===5)o.selected=true;
+    s.appendChild(o);
+  }
+  game.playerCount=parseInt(s.value,10);
+}
+
+function buildTracks(){
+  var tracks=byId('tracks');
+  tracks.innerHTML='';
+  for(var i=1;i<=CONFIG.maxPlayers;i++){
+    var t=document.createElement('div');
+    t.className='track'+(i>game.playerCount?' empty':'');
+    t.setAttribute('data-lane',i);
+
+    var n=document.createElement('div');
+    n.className='lane-number';
+    n.textContent=i;
+    t.appendChild(n);
+
+    var area=document.createElement('div');
+    area.className='race-area';
+    area.innerHTML='<div class="start-line"></div><div class="start-label">START</div><div class="finish-line"></div><div class="finish-label">FINISH</div>';
+    t.appendChild(area);
+
+    if(i>game.playerCount){
+      var r=document.createElement('div');
+      r.className='ready-mark';
+      r.textContent='🚧 준비중 🚧';
+      t.appendChild(r);
+    }
+    tracks.appendChild(t);
+  }
+}
+
+function calcRaceDistance(){
+  var firstArea=byId('tracks').querySelector('.race-area');
+  if(!firstArea){game.raceDistance=500;return}
+
+  // 결승선은 race-area의 오른쪽 끝에 완전히 보이도록 고정되어 있다.
+  // 말의 코가 결승선에 닿는 지점을 완주 지점으로 계산한다.
+  var finishLine=firstArea.querySelector('.finish-line');
+  var finishLeft=finishLine ? finishLine.offsetLeft : Math.floor((firstArea.clientWidth || 640)-30);
+  game.startX=22;
+  game.raceDistance=Math.max(160,finishLeft-game.startX-game.horseWidth+8);
+}
+
+function racerHtml(num){
+  return '<div class="horse-label">'+num+'번 말</div><div class="jockey"><div class="jockey-head"></div><div class="jockey-body"></div></div><div class="horse"><span class="ear"></span><span class="eye"></span><span class="muzzle"></span></div><span class="leg l1"></span><span class="leg l2"></span><span class="leg l3"></span><span class="leg l4"></span>';
+}
+
+function createRacers(){
+  game.racers=[];
+  for(var i=1;i<=game.playerCount;i++){
+    var area=byId('tracks').querySelector('[data-lane="'+i+'"] .race-area');
+    var el=document.createElement('div');
+    el.className='racer';
+    var c=COLORS[i-1];
+    el.style.setProperty('--horse',c[0]);
+    el.style.setProperty('--jockey',c[1]);
+    el.style.setProperty('--tail',c[2]);
+    el.style.setProperty('--leg',c[3]);
+    el.innerHTML=racerHtml(i);
+    area.appendChild(el);
+
+    var r={
+      number:i,
+      el:el,
+      distance:0,
+      speed:CONFIG.initialSpeed,
+      status:'running',
+      nextSpeedChangeAt:randInt(CONFIG.firstSpeedChangeMinMs,CONFIG.firstSpeedChangeMaxMs),
+      finishTimeMs:null,
+      fallUntil:0
+    };
+    game.racers.push(r);
+    renderRacer(r);
+  }
+}
+
+function renderRacer(r){
+  // 단조 증가 좌표. 카메라 보정/음수 이동 없음.
+  var x=clamp(r.distance,0,game.raceDistance);
+  r.el.style.left=Math.round(game.startX+x)+'px';
+}
+function currentLeader(){
+  var leader=null;
+  for(var i=0;i<game.racers.length;i++){
+    var r=game.racers[i];
+    if(r.status==='running'&&(!leader||r.distance>leader.distance))leader=r;
+  }
+  return leader;
+}
+function speedChange(r){
+  if(r.status!=='running')return;
+
+  // 속도 변경 타이밍에 '현재 1등'이면 낙마 판정한다.
+  // 완주/낙마/천국행 상태는 currentLeader()에서 제외되므로 경기 중인 선두만 대상이다.
+  var leader=currentLeader();
+  var isLeader=leader&&leader.number===r.number;
+
+  if(!game.fallDisabled&&isLeader&&Math.random()<CONFIG.fallChance){
+    fall(r);
+    return;
+  }
+
+  r.speed=rand(CONFIG.minSpeed,CONFIG.maxSpeed);
+  r.nextSpeedChangeAt=game.elapsedMs+randInt(CONFIG.minSpeedChangeMs,CONFIG.maxSpeedChangeMs);
+}
+function fall(r){
+  r.status='fallen';
+  r.speed=0;
+  r.fallUntil=game.elapsedMs+CONFIG.fallDurationMs;
+  r.nextSpeedChangeAt=r.fallUntil+randInt(CONFIG.minSpeedChangeMs,CONFIG.maxSpeedChangeMs);
+  r.el.classList.add('fallen','paused');
+  byId('hudStatus').textContent=r.number+'번 말 낙마!';
+  // 초반 즉시 탈락 방지: 경기 시작 후 heavenLockMs가 지나야 천국행 판정이 열린다.
+  if(!game.heavenRacer&&game.elapsedMs>=CONFIG.heavenLockMs&&Math.random()<CONFIG.heavenChanceOnFall)heaven(r);
+}
+function heaven(r){
+  game.heavenRacer=r;
+  game.fallDisabled=true;
+  r.status='heaven';
+  r.finishTimeMs=null;
+  r.el.classList.remove('fallen');
+  r.el.classList.add('heaven','paused');
+  byId('hudStatus').textContent='🌈 '+r.number+'번 말 하늘로 퇴장! 잠시 후 결과 발표';
+
+  // 천국행은 경기 종료 이벤트지만, 연출을 볼 수 있도록 결과 팝업을 약간 늦게 띄운다.
+  game.running=false;
+  clearInterval(game.timer);
+  for(var i=0;i<game.racers.length;i++){
+    if(game.racers[i].status!=='heaven')game.racers[i].el.classList.add('paused');
+  }
+  clearTimeout(game.heavenTimeout);
+  game.heavenTimeout=setTimeout(function(){finishRace(true,true)},CONFIG.heavenResultDelayMs);
+}
+function recover(r){
+  if(r.status!=='fallen')return;
+  r.status='running';
+  r.speed=rand(CONFIG.minSpeed,CONFIG.maxSpeed);
+  r.el.classList.remove('fallen','paused');
+  byId('hudStatus').textContent='경기중';
+}
+
+function startGame(){
+  clearInterval(game.timer);
+  byId('resultBackdrop').className='modal-backdrop hidden';
+  byId('confettiLayer').innerHTML='';
+  game.playerCount=parseInt(byId('playerCount').value,10);
+  game.playerCount=clamp(game.playerCount,CONFIG.minPlayers,CONFIG.maxPlayers);
+  clearTimeout(game.heavenTimeout);
+  game.racers=[];game.heavenRacer=null;game.fallDisabled=false;game.running=true;game.elapsedMs=0;game.startedAt=Date.now();game.lastAt=game.startedAt;
+  byId('startScreen').className='screen hidden';
+  byId('gameScreen').className='screen';
+  byId('hudPlayers').textContent=game.playerCount;
+  byId('hudStatus').textContent='경기중 · 속도 36 / 18~58.5';
+  byId('hudTime').textContent='0.00';
+  buildTracks();
+  calcRaceDistance();
+  createRacers();
+  gameTick();
+  game.timer=setInterval(gameTick,16);
+}
+
+function gameTick(){
+  if(!game.running)return;
+  var now=Date.now();
+  var dt=Math.min(0.05,(now-game.lastAt)/1000 || 0.016);
+  game.lastAt=now;
+  game.elapsedMs=now-game.startedAt;
+  byId('hudTime').textContent=(game.elapsedMs/1000).toFixed(2);
+
+  for(var i=0;i<game.racers.length;i++){
+    var r=game.racers[i];
+    if(r.status==='heaven'||r.status==='finished')continue;
+    if(r.status==='fallen'){
+      if(game.elapsedMs>=r.fallUntil)recover(r);
+      renderRacer(r);
+      continue;
+    }
+    if(game.elapsedMs>=r.nextSpeedChangeAt)speedChange(r);
+    if(r.status!=='running')continue;
+
+    r.distance+=r.speed*dt;
+    if(r.distance>=game.raceDistance){
+      r.distance=game.raceDistance;
+      r.status='finished';
+      r.finishTimeMs=game.elapsedMs;
+      r.el.classList.add('paused');
+      byId('hudStatus').textContent=r.number+'번 말 도착!';
+    }
+    renderRacer(r);
+  }
+  if(game.running&&aliveAllDone())finishRace(false);
+}
+function aliveAllDone(){
+  for(var i=0;i<game.racers.length;i++){
+    var r=game.racers[i];
+    if(r.status!=='finished'&&r.status!=='heaven')return false;
+  }
+  return true;
+}
+function finalRank(){
+  var arr=game.racers.slice();
+  arr.sort(function(a,b){
+    if(a.status==='heaven'&&b.status!=='heaven')return 1;
+    if(b.status==='heaven'&&a.status!=='heaven')return -1;
+    if(a.status==='finished'&&b.status==='finished')return a.finishTimeMs-b.finishTimeMs;
+    if(a.status==='finished')return -1;
+    if(b.status==='finished')return 1;
+    return b.distance-a.distance;
+  });
+  return arr;
+}
+function finishRace(heavenStop,force){
+  if(!game.running&&!force)return;
+  game.running=false;
+  clearInterval(game.timer);
+  clearTimeout(game.heavenTimeout);
+  var rank=finalRank();
+  for(var i=0;i<game.racers.length;i++)game.racers[i].el.classList.add('paused');
+  var winner=rank[0];
+  if(winner&&winner.status!=='heaven')winner.el.classList.add('winner');
+  byId('hudStatus').textContent=heavenStop?'천국행 종료':'경기 종료';
+  showResult(rank,heavenStop);
+  confetti();
+}
+function showResult(rank,heavenStop){
+  var winner=null;
+  for(var i=0;i<rank.length;i++){if(rank[i].status!=='heaven'){winner=rank[i];break}}
+  // 천국행 이벤트가 발생한 경우 꼴등 표시는 무조건 천국행 당첨 말로 고정한다.
+  var loser=game.heavenRacer||rank[rank.length-1];
+  byId('winnerText').innerHTML='<span>'+(winner?'🎺 빵빠레! 🎉 우승: '+winner.number+'번 말 🎉':'🌈 전원 전설이 되었습니다')+'</span><span class="loser-text">꼴등: '+loser.number+'번 말 💀</span>';
+  var body=byId('resultBody');
+  body.innerHTML='';
+  for(var j=0;j<rank.length;j++){
+    var r=rank[j];
+    var tr=document.createElement('tr');
+    if(j===0&&r.status!=='heaven')tr.className='winner-row';
+    var timeText=r.status==='heaven'?'🌈 천국행':(r.status==='finished'?format(r.finishTimeMs):(heavenStop?'경기중단':'-'));
+    var stateText=r.status==='heaven'?'하늘로 퇴장':(r.status==='finished'?'완주':'경기중단');
+    tr.innerHTML='<td>'+(j+1)+'위</td><td>'+r.number+'번 말</td><td>'+timeText+'</td><td>'+stateText+'</td>';
+    body.appendChild(tr);
+  }
+  byId('resultBackdrop').className='modal-backdrop';
+}
+function confetti(){
+  var layer=byId('confettiLayer');
+  layer.innerHTML='';
+  var colors=['#facc15','#38bdf8','#fb7185','#86efac','#c4b5fd','#f97316','#f8fafc'];
+  var count=Math.min(120,Math.max(60,Math.floor(window.innerWidth/10)));
+  for(var i=0;i<count;i++){
+    var p=document.createElement('span');
+    p.className='confetti';
+    p.style.left=(Math.random()*100)+'vw';
+    p.style.background=colors[randInt(0,colors.length-1)];
+    p.style.animationDuration=rand(1.6,3.5)+'s';
+    p.style.animationDelay=rand(0,.8)+'s';
+    p.style.setProperty('--dx',rand(-80,80)+'px');
+    layer.appendChild(p);
+  }
+  setTimeout(function(){layer.innerHTML=''},4600);
+}
+function returnToStart(){
+  game.running=false;
+  clearInterval(game.timer);
+  clearTimeout(game.heavenTimeout);
+  byId('resultBackdrop').className='modal-backdrop hidden';
+  byId('gameScreen').className='screen hidden';
+  byId('startScreen').className='screen';
+  byId('confettiLayer').innerHTML='';
+}
+function goFullscreen(){
+  var el=document.documentElement;
+  if(el.requestFullscreen)el.requestFullscreen().catch(function(){});
+}
+
+/* 실행 중 리사이즈로 말이 뒤로 튀는 현상을 방지하기 위해,
+   경기 중에는 좌표 재계산을 하지 않는다. 새 경기는 새 화면 크기로 다시 계산된다. */
+window.addEventListener('resize',function(){
+  if(!game.running && byId('gameScreen').className.indexOf('hidden')===-1){
+    calcRaceDistance();
+    for(var i=0;i<game.racers.length;i++)renderRacer(game.racers[i]);
+  }
+});
+initOptions();
+</script>
+</body>
+</html>
