@@ -1,0 +1,1191 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>경마 복불복</title>
+  <style>
+    :root {
+      --bg: #101827;
+      --panel: rgba(15, 23, 42, 0.86);
+      --track-a: #375f35;
+      --track-b: #2d522f;
+      --track-line: rgba(255, 255, 255, 0.23);
+      --text: #f8fafc;
+      --muted: #cbd5e1;
+      --gold: #facc15;
+      --danger: #fb7185;
+      --lane-number-width: clamp(32px, 5vw, 62px);
+      --finish-offset: 70px;
+      --horse-scale: 1;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: radial-gradient(circle at top, #1e293b 0%, #0f172a 48%, #020617 100%);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    button,
+    select {
+      font: inherit;
+    }
+
+    .screen {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* =========================
+       시작 화면
+    ========================= */
+    #startScreen {
+      display: grid;
+      place-items: center;
+      padding: max(18px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+      background:
+        linear-gradient(135deg, rgba(250, 204, 21, 0.08), transparent 35%),
+        radial-gradient(circle at 80% 20%, rgba(56, 189, 248, 0.18), transparent 34%),
+        radial-gradient(circle at 20% 80%, rgba(34, 197, 94, 0.14), transparent 36%),
+        #0f172a;
+    }
+
+    .start-card {
+      width: min(560px, 92vw);
+      padding: clamp(20px, 4vw, 42px);
+      border: 2px solid rgba(255, 255, 255, 0.15);
+      border-radius: 28px;
+      background: rgba(15, 23, 42, 0.88);
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      text-align: center;
+      backdrop-filter: blur(12px);
+    }
+
+    .title {
+      margin: 0 0 8px;
+      font-size: clamp(34px, 8vw, 72px);
+      line-height: 1;
+      letter-spacing: -0.06em;
+      text-shadow: 0 5px 0 rgba(0, 0, 0, 0.25);
+    }
+
+    .subtitle {
+      margin: 0 0 24px;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    .control-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      margin: 18px 0 22px;
+      flex-wrap: wrap;
+    }
+
+    .control-row label {
+      font-weight: 900;
+      font-size: 18px;
+    }
+
+    #playerCount {
+      min-width: 116px;
+      padding: 10px 14px;
+      border: 0;
+      border-radius: 14px;
+      color: #0f172a;
+      background: #f8fafc;
+      font-weight: 900;
+      outline: none;
+    }
+
+    .button-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .btn {
+      border: 0;
+      border-radius: 18px;
+      padding: 14px 16px;
+      cursor: pointer;
+      font-weight: 1000;
+      color: #111827;
+      background: linear-gradient(180deg, #fde68a, #facc15);
+      box-shadow: 0 8px 0 #a16207, 0 16px 30px rgba(0, 0, 0, 0.22);
+      transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
+    }
+
+    .btn:active {
+      transform: translateY(5px);
+      box-shadow: 0 3px 0 #a16207, 0 9px 20px rgba(0, 0, 0, 0.2);
+    }
+
+    .btn.secondary {
+      color: #f8fafc;
+      background: linear-gradient(180deg, #475569, #1e293b);
+      box-shadow: 0 8px 0 #0f172a, 0 16px 30px rgba(0, 0, 0, 0.22);
+    }
+
+    .note {
+      margin: 20px 0 0;
+      color: #94a3b8;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    /* =========================
+       게임 화면 / HUD
+    ========================= */
+    #gameScreen {
+      display: flex;
+      flex-direction: column;
+      background: #0b1220;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+
+    .hud {
+      position: relative;
+      z-index: 30;
+      height: clamp(46px, 9vh, 72px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px clamp(10px, 2.2vw, 22px);
+      background: linear-gradient(180deg, rgba(15, 23, 42, 0.98), rgba(15, 23, 42, 0.84));
+      border-bottom: 2px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+    }
+
+    .hud-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      font-size: clamp(16px, 2.5vw, 28px);
+      font-weight: 1000;
+      white-space: nowrap;
+    }
+
+    .hud-info {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: clamp(6px, 1.5vw, 16px);
+      min-width: 0;
+      flex-wrap: wrap;
+    }
+
+    .info-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 10px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      font-size: clamp(11px, 1.7vw, 15px);
+      font-weight: 900;
+      white-space: nowrap;
+    }
+
+    .tracks-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at top right, rgba(250, 204, 21, 0.08), transparent 26%),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.04), transparent 22%, transparent 78%, rgba(255, 255, 255, 0.05));
+    }
+
+    #tracks {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      grid-template-rows: repeat(10, 1fr);
+    }
+
+    .track {
+      position: relative;
+      overflow: hidden;
+      border-bottom: 1px dashed var(--track-line);
+      background:
+        repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.035) 0 2px, transparent 2px 34px),
+        linear-gradient(180deg, var(--track-a), var(--track-b));
+    }
+
+    .track:nth-child(even) {
+      --track-a: #315937;
+      --track-b: #28492f;
+    }
+
+    .track.empty {
+      filter: saturate(0.55) brightness(0.63);
+      opacity: 0.78;
+      background:
+        repeating-linear-gradient(45deg, rgba(0, 0, 0, 0.16) 0 12px, rgba(255, 255, 255, 0.045) 12px 24px),
+        linear-gradient(180deg, #334155, #1e293b);
+    }
+
+    .lane-number {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: var(--lane-number-width);
+      display: grid;
+      place-items: center;
+      z-index: 7;
+      background: rgba(2, 6, 23, 0.35);
+      border-right: 1px solid rgba(255, 255, 255, 0.14);
+      font-weight: 1000;
+      font-size: clamp(14px, 2.6vh, 22px);
+      text-shadow: 0 2px 0 rgba(0, 0, 0, 0.32);
+    }
+
+    .ready-mark {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      color: rgba(248, 250, 252, 0.68);
+      font-size: clamp(12px, 2.4vh, 20px);
+      font-weight: 1000;
+      letter-spacing: 0.03em;
+      text-shadow: 0 3px 0 rgba(0, 0, 0, 0.3);
+      white-space: nowrap;
+    }
+
+    .finish-line {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      right: var(--finish-offset);
+      width: clamp(18px, 2.6vw, 34px);
+      z-index: 12;
+      border-left: 2px solid rgba(255, 255, 255, 0.9);
+      border-right: 2px solid rgba(255, 255, 255, 0.9);
+      background:
+        conic-gradient(#fff 25%, #111827 0 50%, #fff 0 75%, #111827 0) 0 0 / 16px 16px;
+      box-shadow: 0 0 18px rgba(255, 255, 255, 0.28);
+    }
+
+    .finish-flag-label {
+      position: absolute;
+      right: calc(var(--finish-offset) - 20px);
+      top: 50%;
+      transform: translateY(-50%) rotate(-90deg);
+      z-index: 14;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(2, 6, 23, 0.76);
+      color: #f8fafc;
+      font-size: clamp(10px, 1.7vh, 14px);
+      font-weight: 1000;
+      letter-spacing: 0.12em;
+      pointer-events: none;
+    }
+
+    /* =========================
+       도트풍 말 + 기수
+    ========================= */
+    .racer {
+      position: absolute;
+      left: 0;
+      top: 50%;
+      z-index: 20;
+      width: 84px;
+      height: 48px;
+      transform: translate3d(0, -50%, 0) scale(var(--horse-scale));
+      transform-origin: left center;
+      will-change: transform;
+    }
+
+    .horse-label {
+      position: absolute;
+      left: 18px;
+      top: -17px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: rgba(2, 6, 23, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #f8fafc;
+      font-size: 11px;
+      font-weight: 1000;
+      white-space: nowrap;
+    }
+
+    .horse {
+      position: absolute;
+      left: 8px;
+      top: 16px;
+      width: 52px;
+      height: 20px;
+      border-radius: 6px 12px 8px 9px;
+      background: var(--horse-color, #a16207);
+      box-shadow:
+        inset -4px -4px 0 rgba(0, 0, 0, 0.18),
+        0 3px 0 rgba(0, 0, 0, 0.28);
+    }
+
+    .horse::before {
+      content: "";
+      position: absolute;
+      right: -14px;
+      top: -9px;
+      width: 20px;
+      height: 20px;
+      border-radius: 7px 12px 8px 6px;
+      background: var(--horse-color, #a16207);
+      box-shadow: inset -3px -3px 0 rgba(0, 0, 0, 0.18);
+    }
+
+    .horse::after {
+      content: "";
+      position: absolute;
+      left: -11px;
+      top: 2px;
+      width: 16px;
+      height: 7px;
+      border-radius: 999px 0 0 999px;
+      background: var(--tail-color, #422006);
+      transform: rotate(-22deg);
+      transform-origin: right center;
+      animation: tail 0.42s infinite steps(2, end);
+    }
+
+    .ear {
+      position: absolute;
+      right: -9px;
+      top: -15px;
+      width: 0;
+      height: 0;
+      border-left: 4px solid transparent;
+      border-right: 4px solid transparent;
+      border-bottom: 10px solid var(--horse-color, #a16207);
+      filter: brightness(0.92);
+    }
+
+    .muzzle {
+      position: absolute;
+      right: -20px;
+      top: 0;
+      width: 10px;
+      height: 8px;
+      border-radius: 0 6px 6px 0;
+      background: color-mix(in srgb, var(--horse-color, #a16207), white 22%);
+    }
+
+    .eye {
+      position: absolute;
+      right: -7px;
+      top: -3px;
+      width: 3px;
+      height: 3px;
+      background: #020617;
+      border-radius: 50%;
+    }
+
+    .leg {
+      position: absolute;
+      top: 32px;
+      width: 6px;
+      height: 17px;
+      border-radius: 0 0 4px 4px;
+      background: var(--leg-color, #78350f);
+      transform-origin: top center;
+      animation: runLeg 0.22s infinite steps(2, end);
+    }
+
+    .leg.l1 { left: 17px; animation-delay: 0s; }
+    .leg.l2 { left: 30px; animation-delay: -0.11s; }
+    .leg.l3 { left: 45px; animation-delay: -0.04s; }
+    .leg.l4 { left: 56px; animation-delay: -0.15s; }
+
+    .jockey {
+      position: absolute;
+      left: 32px;
+      top: 0;
+      width: 22px;
+      height: 24px;
+      transform: rotate(5deg);
+      animation: bob 0.28s infinite steps(2, end);
+    }
+
+    .jockey .head {
+      position: absolute;
+      left: 6px;
+      top: 0;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #f8d3a1;
+      box-shadow: 0 0 0 2px var(--jockey-color, #38bdf8);
+    }
+
+    .jockey .body {
+      position: absolute;
+      left: 5px;
+      top: 10px;
+      width: 13px;
+      height: 13px;
+      border-radius: 4px 4px 2px 2px;
+      background: var(--jockey-color, #38bdf8);
+      box-shadow: inset -2px -2px 0 rgba(0, 0, 0, 0.18);
+    }
+
+    .racer.paused .leg,
+    .racer.paused .horse::after,
+    .racer.paused .jockey,
+    .racer.finished .leg,
+    .racer.finished .horse::after,
+    .racer.finished .jockey,
+    .racer.heaven .leg,
+    .racer.heaven .horse::after,
+    .racer.heaven .jockey {
+      animation-play-state: paused;
+    }
+
+    .racer.fallen {
+      animation: fallSpin 0.28s ease-out forwards;
+    }
+
+    .racer.fallen::after {
+      content: "💫";
+      position: absolute;
+      left: 24px;
+      top: -34px;
+      font-size: 26px;
+      animation: dizzy 0.7s infinite linear;
+    }
+
+    .racer.heaven {
+      z-index: 35;
+      animation: heavenFloat 1.75s ease-in forwards;
+    }
+
+    .racer.heaven::before {
+      content: "😇 🌈 👼";
+      position: absolute;
+      left: -8px;
+      top: -42px;
+      min-width: 108px;
+      text-align: center;
+      font-size: 22px;
+      filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.35));
+    }
+
+    .racer.heaven::after {
+      content: "전설이 되었습니다";
+      position: absolute;
+      left: -12px;
+      top: -66px;
+      min-width: 120px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(2, 6, 23, 0.82);
+      color: #fef3c7;
+      font-size: 11px;
+      font-weight: 1000;
+      text-align: center;
+      white-space: nowrap;
+    }
+
+    .racer.winner {
+      filter: drop-shadow(0 0 9px #fde047) drop-shadow(0 0 18px #facc15);
+      animation: winnerPulse 0.65s infinite alternate ease-in-out;
+    }
+
+    .racer.winner .horse-label::before {
+      content: "👑 ";
+    }
+
+    @keyframes runLeg {
+      0% { transform: rotate(28deg) translateY(0); }
+      100% { transform: rotate(-32deg) translateY(1px); }
+    }
+
+    @keyframes tail {
+      0% { transform: rotate(-24deg); }
+      100% { transform: rotate(14deg); }
+    }
+
+    @keyframes bob {
+      0% { transform: translateY(0) rotate(7deg); }
+      100% { transform: translateY(2px) rotate(-3deg); }
+    }
+
+    @keyframes fallSpin {
+      to { transform: translate3d(var(--x, 0px), -50%, 0) rotate(82deg) scale(var(--horse-scale)); }
+    }
+
+    @keyframes dizzy {
+      to { transform: rotate(360deg); }
+    }
+
+    @keyframes heavenFloat {
+      0% { opacity: 1; transform: translate3d(var(--x, 0px), -50%, 0) rotate(82deg) scale(var(--horse-scale)); }
+      100% { opacity: 0; transform: translate3d(var(--x, 0px), -190%, 0) rotate(0deg) scale(calc(var(--horse-scale) * 0.9)); }
+    }
+
+    @keyframes winnerPulse {
+      from { transform: translate3d(var(--x, 0px), -50%, 0) scale(var(--horse-scale)); }
+      to { transform: translate3d(var(--x, 0px), -50%, 0) scale(calc(var(--horse-scale) * 1.07)); }
+    }
+
+    /* =========================
+       결과 팝업 / Confetti
+    ========================= */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: grid;
+      place-items: center;
+      padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+      background: rgba(2, 6, 23, 0.72);
+      backdrop-filter: blur(8px);
+    }
+
+    .result-modal {
+      width: min(720px, 94vw);
+      max-height: 90vh;
+      overflow: auto;
+      padding: clamp(18px, 3vw, 30px);
+      border-radius: 26px;
+      border: 2px solid rgba(250, 204, 21, 0.52);
+      background: linear-gradient(180deg, rgba(15, 23, 42, 0.98), rgba(30, 41, 59, 0.98));
+      box-shadow: 0 30px 100px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      text-align: center;
+    }
+
+    .result-modal h2 {
+      margin: 0;
+      font-size: clamp(28px, 5vw, 46px);
+      letter-spacing: -0.04em;
+    }
+
+    .winner-text {
+      margin: 10px 0 14px;
+      padding: 10px 14px;
+      border-radius: 18px;
+      background: rgba(250, 204, 21, 0.14);
+      color: #fde68a;
+      font-size: clamp(18px, 3vw, 26px);
+      font-weight: 1000;
+      border: 1px solid rgba(250, 204, 21, 0.3);
+    }
+
+    .result-table {
+      width: 100%;
+      border-collapse: collapse;
+      overflow: hidden;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.06);
+      font-size: clamp(12px, 2vw, 16px);
+    }
+
+    .result-table th,
+    .result-table td {
+      padding: 9px 8px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .result-table th {
+      color: #fef3c7;
+      background: rgba(2, 6, 23, 0.34);
+      font-weight: 1000;
+    }
+
+    .result-table tr.winner-row {
+      background: rgba(250, 204, 21, 0.18);
+      font-weight: 1000;
+    }
+
+    .result-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    #confettiLayer {
+      position: fixed;
+      inset: 0;
+      z-index: 95;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .confetti {
+      position: absolute;
+      top: -24px;
+      width: 10px;
+      height: 16px;
+      border-radius: 2px;
+      opacity: 0.92;
+      animation: confettiFall linear forwards;
+    }
+
+    @keyframes confettiFall {
+      to {
+        transform: translate3d(var(--dx), 112vh, 0) rotate(760deg);
+        opacity: 0.15;
+      }
+    }
+
+    @media (max-height: 520px) and (orientation: landscape) {
+      :root { --horse-scale: 0.72; }
+      .hud { height: 42px; padding-top: 4px; padding-bottom: 4px; }
+      .hud-title { font-size: 16px; }
+      .info-pill { padding: 3px 8px; font-size: 11px; }
+      .horse-label { font-size: 9px; top: -13px; }
+      .result-modal { max-height: 92vh; padding: 14px; }
+      .result-table th, .result-table td { padding: 6px 5px; }
+      .result-actions { margin-top: 10px; }
+      .btn { padding: 10px 12px; border-radius: 14px; }
+    }
+
+    @media (max-width: 520px) {
+      .button-row,
+      .result-actions {
+        grid-template-columns: 1fr;
+      }
+      :root { --horse-scale: 0.78; }
+      .hud { align-items: flex-start; height: 76px; flex-direction: column; justify-content: center; }
+      .hud-info { justify-content: flex-start; }
+    }
+  </style>
+</head>
+<body>
+  <main id="startScreen" class="screen">
+    <section class="start-card" aria-label="경마 복불복 시작 화면">
+      <h1 class="title">🏇 경마 복불복</h1>
+      <p class="subtitle">1등도 안심할 수 없는 운명의 레이스</p>
+
+      <div class="control-row">
+        <label for="playerCount">참가자 수</label>
+        <select id="playerCount" aria-label="참가자 수 선택"></select>
+      </div>
+
+      <div class="button-row">
+        <button id="startBtn" class="btn" type="button">경기 시작</button>
+        <button id="fullscreenBtn" class="btn secondary" type="button">전체화면</button>
+      </div>
+
+      <p class="note">트랙은 항상 10개입니다. 선택한 참가자 수만큼만 말이 출전합니다.</p>
+    </section>
+  </main>
+
+  <main id="gameScreen" class="screen hidden" aria-label="경마 복불복 게임 화면">
+    <header class="hud">
+      <div class="hud-title">🏇 경마 복불복</div>
+      <div class="hud-info">
+        <span class="info-pill">참가자 <strong id="hudPlayers">0</strong>명</span>
+        <span class="info-pill">상태 <strong id="hudStatus">대기</strong></span>
+        <span class="info-pill">시간 <strong id="hudTime">0.00</strong>초</span>
+      </div>
+    </header>
+
+    <section class="tracks-wrap" id="trackWrap">
+      <div id="tracks"></div>
+      <div class="finish-line" id="finishLine" aria-hidden="true"></div>
+      <div class="finish-flag-label">FINISH</div>
+    </section>
+  </main>
+
+  <div id="confettiLayer" aria-hidden="true"></div>
+
+  <section id="resultBackdrop" class="modal-backdrop hidden" aria-label="경기 결과 팝업">
+    <div class="result-modal">
+      <h2>🏆 경기 결과</h2>
+      <div id="winnerText" class="winner-text">🎉 우승: - 🎉</div>
+      <table class="result-table">
+        <thead>
+          <tr>
+            <th>순위</th>
+            <th>말 번호</th>
+            <th>도착 시간</th>
+            <th>상태</th>
+          </tr>
+        </thead>
+        <tbody id="resultBody"></tbody>
+      </table>
+      <div class="result-actions">
+        <button id="retryBtn" class="btn" type="button">다시하기</button>
+        <button id="reselectBtn" class="btn secondary" type="button">참가자 수 다시 선택</button>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    /* =========================================================
+       주요 설정값: 경기 속도, 낙마 확률, 결승선 위치 등을 여기서 조정
+    ========================================================= */
+    const CONFIG = {
+      minPlayers: 2,
+      maxPlayers: 10,
+      minSpeed: 45,
+      maxSpeed: 170,
+      minSpeedChangeMs: 1000,
+      maxSpeedChangeMs: 5000,
+      fallChance: 0.30,
+      heavenChanceOnFall: 0.10,
+      fallDurationMs: 2000,
+      finishLineRightOffset: 70
+    };
+
+    const COLORS = [
+      { horse: "#a16207", jockey: "#38bdf8", tail: "#422006", leg: "#78350f" },
+      { horse: "#dc2626", jockey: "#facc15", tail: "#7f1d1d", leg: "#991b1b" },
+      { horse: "#2563eb", jockey: "#fb7185", tail: "#1e3a8a", leg: "#1d4ed8" },
+      { horse: "#16a34a", jockey: "#e879f9", tail: "#14532d", leg: "#15803d" },
+      { horse: "#9333ea", jockey: "#86efac", tail: "#581c87", leg: "#7e22ce" },
+      { horse: "#ea580c", jockey: "#c4b5fd", tail: "#7c2d12", leg: "#c2410c" },
+      { horse: "#0891b2", jockey: "#fde047", tail: "#164e63", leg: "#0e7490" },
+      { horse: "#be123c", jockey: "#93c5fd", tail: "#881337", leg: "#9f1239" },
+      { horse: "#4f46e5", jockey: "#f9a8d4", tail: "#312e81", leg: "#4338ca" },
+      { horse: "#65a30d", jockey: "#fdba74", tail: "#365314", leg: "#4d7c0f" }
+    ];
+
+    const startScreen = document.getElementById("startScreen");
+    const gameScreen = document.getElementById("gameScreen");
+    const playerCountSelect = document.getElementById("playerCount");
+    const startBtn = document.getElementById("startBtn");
+    const fullscreenBtn = document.getElementById("fullscreenBtn");
+    const tracksEl = document.getElementById("tracks");
+    const trackWrap = document.getElementById("trackWrap");
+    const hudPlayers = document.getElementById("hudPlayers");
+    const hudStatus = document.getElementById("hudStatus");
+    const hudTime = document.getElementById("hudTime");
+    const resultBackdrop = document.getElementById("resultBackdrop");
+    const resultBody = document.getElementById("resultBody");
+    const winnerText = document.getElementById("winnerText");
+    const retryBtn = document.getElementById("retryBtn");
+    const reselectBtn = document.getElementById("reselectBtn");
+    const confettiLayer = document.getElementById("confettiLayer");
+
+    const game = {
+      playerCount: CONFIG.minPlayers,
+      racers: [],
+      results: [],
+      heavenRacer: null,
+      fallDisabled: false,
+      startedAt: 0,
+      lastFrameAt: 0,
+      elapsedMs: 0,
+      rafId: null,
+      running: false,
+      finishX: 0,
+      startX: 0
+    };
+
+    /* 참가자 수 선택 UI 생성 */
+    function buildPlayerOptions() {
+      playerCountSelect.innerHTML = "";
+      for (let count = CONFIG.minPlayers; count <= CONFIG.maxPlayers; count += 1) {
+        const option = document.createElement("option");
+        option.value = String(count);
+        option.textContent = `${count}명`;
+        if (count === 5) option.selected = true;
+        playerCountSelect.appendChild(option);
+      }
+      game.playerCount = Number(playerCountSelect.value);
+    }
+
+    function randomBetween(min, max) {
+      return min + Math.random() * (max - min);
+    }
+
+    function randomInt(min, max) {
+      return Math.floor(randomBetween(min, max + 1));
+    }
+
+    function clamp(value, min, max) {
+      return Math.max(min, Math.min(max, value));
+    }
+
+    /* 화면 크기에 맞춰 결승선 실제 X 좌표 계산 */
+    function recalculateRaceBounds() {
+      const wrapRect = trackWrap.getBoundingClientRect();
+      const horseWidth = 84 * getHorseScale();
+      game.startX = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--lane-number-width")) + 10;
+      game.finishX = Math.max(
+        game.startX + 80,
+        wrapRect.width - CONFIG.finishLineRightOffset - horseWidth + 4
+      );
+      document.documentElement.style.setProperty("--finish-offset", `${CONFIG.finishLineRightOffset}px`);
+    }
+
+    function getHorseScale() {
+      const raw = getComputedStyle(document.documentElement).getPropertyValue("--horse-scale").trim();
+      const scale = Number(raw || "1");
+      return Number.isFinite(scale) ? scale : 1;
+    }
+
+    /* 10개 트랙은 항상 생성하고, 참가하지 않는 트랙은 준비중 처리 */
+    function buildTracks() {
+      tracksEl.innerHTML = "";
+      for (let i = 1; i <= CONFIG.maxPlayers; i += 1) {
+        const track = document.createElement("div");
+        track.className = "track";
+        track.dataset.lane = String(i);
+
+        const laneNumber = document.createElement("div");
+        laneNumber.className = "lane-number";
+        laneNumber.textContent = String(i);
+        track.appendChild(laneNumber);
+
+        if (i > game.playerCount) {
+          track.classList.add("empty");
+          const ready = document.createElement("div");
+          ready.className = "ready-mark";
+          ready.textContent = "🚧 준비중 🚧";
+          track.appendChild(ready);
+        }
+        tracksEl.appendChild(track);
+      }
+    }
+
+    /* 말 DOM을 CSS div 조합으로 생성 */
+    function createRacerElement(number) {
+      const color = COLORS[number - 1];
+      const racer = document.createElement("div");
+      racer.className = "racer";
+      racer.style.setProperty("--horse-color", color.horse);
+      racer.style.setProperty("--jockey-color", color.jockey);
+      racer.style.setProperty("--tail-color", color.tail);
+      racer.style.setProperty("--leg-color", color.leg);
+
+      racer.innerHTML = `
+        <div class="horse-label">${number}번 말</div>
+        <div class="jockey"><div class="head"></div><div class="body"></div></div>
+        <div class="horse">
+          <span class="ear"></span>
+          <span class="eye"></span>
+          <span class="muzzle"></span>
+        </div>
+        <span class="leg l1"></span>
+        <span class="leg l2"></span>
+        <span class="leg l3"></span>
+        <span class="leg l4"></span>
+      `;
+      return racer;
+    }
+
+    /* 참가 말 객체 생성 및 트랙 배치 */
+    function createRacers() {
+      game.racers = [];
+      for (let i = 1; i <= game.playerCount; i += 1) {
+        const lane = tracksEl.querySelector(`[data-lane="${i}"]`);
+        const el = createRacerElement(i);
+        lane.appendChild(el);
+
+        const racer = {
+          number: i,
+          el,
+          lane,
+          x: game.startX,
+          speed: randomBetween(CONFIG.minSpeed, CONFIG.maxSpeed),
+          status: "running",
+          nextSpeedChangeAt: randomInt(CONFIG.minSpeedChangeMs, CONFIG.maxSpeedChangeMs),
+          finishTimeMs: null,
+          fallUntil: 0
+        };
+        game.racers.push(racer);
+        renderRacer(racer);
+      }
+    }
+
+    function renderRacer(racer) {
+      racer.el.style.setProperty("--x", `${racer.x}px`);
+      racer.el.style.transform = `translate3d(${racer.x}px, -50%, 0) scale(var(--horse-scale))`;
+    }
+
+    /* 현재 1등 계산: finished/heaven/fallen은 낙마 판정 대상에서 제외 */
+    function getCurrentLeader() {
+      const candidates = game.racers.filter(r => r.status === "running");
+      if (candidates.length === 0) return null;
+      return candidates.reduce((lead, cur) => cur.x > lead.x ? cur : lead, candidates[0]);
+    }
+
+    /* 말별 독립 속도 변경. 이 시점에 1등이면 낙마 판정 수행 */
+    function handleSpeedChange(racer) {
+      if (racer.status !== "running") return;
+
+      const leader = getCurrentLeader();
+      const isLeader = leader && leader.number === racer.number;
+
+      if (!game.fallDisabled && isLeader && Math.random() < CONFIG.fallChance) {
+        triggerFall(racer);
+        return;
+      }
+
+      racer.speed = randomBetween(CONFIG.minSpeed, CONFIG.maxSpeed);
+      racer.nextSpeedChangeAt = game.elapsedMs + randomInt(CONFIG.minSpeedChangeMs, CONFIG.maxSpeedChangeMs);
+    }
+
+    /* 낙마 처리: 10% 확률로 천국행, 아니면 2초 정지 후 재출발 */
+    function triggerFall(racer) {
+      racer.status = "fallen";
+      racer.speed = 0;
+      racer.fallUntil = game.elapsedMs + CONFIG.fallDurationMs;
+      racer.nextSpeedChangeAt = racer.fallUntil + randomInt(CONFIG.minSpeedChangeMs, CONFIG.maxSpeedChangeMs);
+      racer.el.classList.add("fallen", "paused");
+      hudStatus.textContent = `${racer.number}번 말 낙마!`;
+
+      if (!game.heavenRacer && Math.random() < CONFIG.heavenChanceOnFall) {
+        triggerHeaven(racer);
+      }
+    }
+
+    /* 천국행은 경기에서 즉시 제외하고, 이후 전체 낙마 시스템 비활성화 */
+    function triggerHeaven(racer) {
+      game.heavenRacer = racer;
+      game.fallDisabled = true;
+      racer.status = "heaven";
+      racer.finishTimeMs = null;
+      racer.el.classList.remove("fallen");
+      racer.el.classList.add("heaven", "paused");
+      hudStatus.textContent = `${racer.number}번 말 🌈 하늘로 퇴장`;
+    }
+
+    /* 낙마 시간이 끝나면 주행 재개 */
+    function recoverFromFall(racer) {
+      racer.status = "running";
+      racer.speed = randomBetween(CONFIG.minSpeed, CONFIG.maxSpeed);
+      racer.el.classList.remove("fallen", "paused");
+      racer.nextSpeedChangeAt = game.elapsedMs + randomInt(CONFIG.minSpeedChangeMs, CONFIG.maxSpeedChangeMs);
+      renderRacer(racer);
+      hudStatus.textContent = "경기중";
+    }
+
+    /* 결승선 도착 처리 */
+    function finishRacer(racer) {
+      racer.status = "finished";
+      racer.x = game.finishX;
+      racer.finishTimeMs = game.elapsedMs;
+      racer.el.classList.add("finished", "paused");
+      game.results.push(racer);
+      renderRacer(racer);
+      hudStatus.textContent = `${racer.number}번 말 도착!`;
+
+      if (game.results.length === 1) {
+        racer.el.classList.add("winner");
+      }
+    }
+
+    function allSurvivorsFinished() {
+      return game.racers
+        .filter(r => r.status !== "heaven")
+        .every(r => r.status === "finished");
+    }
+
+    /* requestAnimationFrame 기반 이동 업데이트 루프 */
+    function gameLoop(timestamp) {
+      if (!game.running) return;
+
+      if (!game.lastFrameAt) game.lastFrameAt = timestamp;
+      const deltaMs = clamp(timestamp - game.lastFrameAt, 0, 80);
+      game.lastFrameAt = timestamp;
+      game.elapsedMs = timestamp - game.startedAt;
+      hudTime.textContent = (game.elapsedMs / 1000).toFixed(2);
+
+      for (const racer of game.racers) {
+        if (racer.status === "running") {
+          if (game.elapsedMs >= racer.nextSpeedChangeAt) {
+            handleSpeedChange(racer);
+          }
+
+          racer.x += racer.speed * (deltaMs / 1000);
+          if (racer.x >= game.finishX) {
+            finishRacer(racer);
+          } else {
+            renderRacer(racer);
+          }
+        } else if (racer.status === "fallen") {
+          if (game.elapsedMs >= racer.fallUntil) {
+            recoverFromFall(racer);
+          }
+        }
+      }
+
+      if (allSurvivorsFinished()) {
+        endGame();
+        return;
+      }
+
+      game.rafId = requestAnimationFrame(gameLoop);
+    }
+
+    function startGame() {
+      game.playerCount = Number(playerCountSelect.value);
+      if (game.playerCount < CONFIG.minPlayers || game.playerCount > CONFIG.maxPlayers) {
+        alert(`${CONFIG.minPlayers}명부터 ${CONFIG.maxPlayers}명까지만 선택할 수 있습니다.`);
+        return;
+      }
+
+      cancelAnimationFrame(game.rafId);
+      resultBackdrop.classList.add("hidden");
+      confettiLayer.innerHTML = "";
+
+      game.results = [];
+      game.heavenRacer = null;
+      game.fallDisabled = false;
+      game.elapsedMs = 0;
+      game.lastFrameAt = 0;
+      game.running = true;
+
+      startScreen.classList.add("hidden");
+      gameScreen.classList.remove("hidden");
+      hudPlayers.textContent = String(game.playerCount);
+      hudStatus.textContent = "출발!";
+      hudTime.textContent = "0.00";
+
+      buildTracks();
+      requestAnimationFrame(() => {
+        recalculateRaceBounds();
+        createRacers();
+        game.startedAt = performance.now();
+        game.lastFrameAt = game.startedAt;
+        game.rafId = requestAnimationFrame(gameLoop);
+      });
+    }
+
+    function endGame() {
+      game.running = false;
+      cancelAnimationFrame(game.rafId);
+      hudStatus.textContent = "경기 종료";
+      showResults();
+      launchConfetti();
+    }
+
+    function formatTime(ms) {
+      return `${(ms / 1000).toFixed(2)}초`;
+    }
+
+    /* 생존 말 순위 후, 천국행 말을 맨 아래 꼴찌로 배치 */
+    function getFinalRanking() {
+      const ranking = [...game.results];
+      if (game.heavenRacer) ranking.push(game.heavenRacer);
+      return ranking;
+    }
+
+    function showResults() {
+      const ranking = getFinalRanking();
+      const winner = ranking.find(r => r.status === "finished");
+
+      winnerText.textContent = winner
+        ? `🎺 빵빠레! 🎉 우승: ${winner.number}번 말 🎉`
+        : "🌈 전원 전설이 되었습니다";
+
+      resultBody.innerHTML = "";
+      ranking.forEach((racer, index) => {
+        const tr = document.createElement("tr");
+        if (index === 0 && racer.status === "finished") tr.classList.add("winner-row");
+
+        const rankLabel = racer.status === "heaven" ? `${index + 1}위` : `${index + 1}위`;
+        const timeText = racer.status === "heaven" ? "🌈 천국행" : formatTime(racer.finishTimeMs);
+        const statusText = racer.status === "heaven" ? "하늘로 퇴장" : "완주";
+
+        tr.innerHTML = `
+          <td>${rankLabel}</td>
+          <td>${racer.number}번 말</td>
+          <td>${timeText}</td>
+          <td>${statusText}</td>
+        `;
+        resultBody.appendChild(tr);
+      });
+
+      resultBackdrop.classList.remove("hidden");
+    }
+
+    /* 외부 라이브러리 없는 간단한 confetti 연출 */
+    function launchConfetti() {
+      confettiLayer.innerHTML = "";
+      const colors = ["#facc15", "#38bdf8", "#fb7185", "#86efac", "#c4b5fd", "#f97316", "#f8fafc"];
+      const count = Math.min(120, Math.max(60, window.innerWidth / 10));
+
+      for (let i = 0; i < count; i += 1) {
+        const piece = document.createElement("span");
+        piece.className = "confetti";
+        piece.style.left = `${Math.random() * 100}vw`;
+        piece.style.background = colors[randomInt(0, colors.length - 1)];
+        piece.style.animationDuration = `${randomBetween(1.6, 3.5)}s`;
+        piece.style.animationDelay = `${randomBetween(0, 0.8)}s`;
+        piece.style.setProperty("--dx", `${randomBetween(-80, 80)}px`);
+        piece.style.transform = `rotate(${randomInt(0, 360)}deg)`;
+        confettiLayer.appendChild(piece);
+      }
+
+      window.setTimeout(() => {
+        confettiLayer.innerHTML = "";
+      }, 4600);
+    }
+
+    async function requestFullscreen() {
+      const target = document.documentElement;
+      try {
+        if (!document.fullscreenElement && target.requestFullscreen) {
+          await target.requestFullscreen();
+        }
+      } catch (error) {
+        console.warn("전체화면 전환 실패:", error);
+      }
+    }
+
+    function returnToStart() {
+      game.running = false;
+      cancelAnimationFrame(game.rafId);
+      resultBackdrop.classList.add("hidden");
+      gameScreen.classList.add("hidden");
+      startScreen.classList.remove("hidden");
+      confettiLayer.innerHTML = "";
+    }
+
+    /* 모바일 회전/리사이즈 시 결승선과 말 위치를 화면에 맞춰 보정 */
+    window.addEventListener("resize", () => {
+      if (gameScreen.classList.contains("hidden")) return;
+      const oldFinish = game.finishX || 1;
+      recalculateRaceBounds();
+      for (const racer of game.racers) {
+        if (racer.status === "finished") {
+          racer.x = game.finishX;
+        } else if (racer.status !== "heaven") {
+          const ratio = clamp(racer.x / oldFinish, 0, 1);
+          racer.x = clamp(ratio * game.finishX, game.startX, game.finishX);
+        }
+        renderRacer(racer);
+      }
+    });
+
+    startBtn.addEventListener("click", startGame);
+    fullscreenBtn.addEventListener("click", requestFullscreen);
+    retryBtn.addEventListener("click", startGame);
+    reselectBtn.addEventListener("click", returnToStart);
+
+    buildPlayerOptions();
+  </script>
+</body>
+</html>
